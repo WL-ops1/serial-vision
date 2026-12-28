@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from typing import List
 import sys
 import time
@@ -8,13 +5,8 @@ import struct
 import signal
 from dataclasses import dataclass
 from typing import Optional, Callable, List
-
 import serial
 
-
-# ============================================================
-# 1. 协议常量
-# ============================================================
 HEAD0, HEAD1 = 0xA5, 0x5A
 MAX_PAYLOAD = 64
 CMD_ECONTROL_DATA = 0x01
@@ -26,7 +18,6 @@ assert ECONTROL_SIZE == 22, f"EControlData 应为 22 字节, 实际 {ECONTROL_SI
 
 
 def crc8(data: bytes) -> int:
-    """CRC8: 多项式 0x07, 初值 0x00"""
     c = 0x00
     for b in data:
         c ^= b
@@ -34,13 +25,8 @@ def crc8(data: bytes) -> int:
             c = ((c << 1) ^ 0x07) & 0xFF if (c & 0x80) else (c << 1) & 0xFF
     return c
 
-
-# ============================================================
-# 2. 数据结构：EcontrolData
-# ============================================================
 @dataclass
 class EcontrolData:
-    """电控 -> 视觉 数据包"""
     timestamp_ms: int = 0
     mode: int = 0
     enemy_color: int = 0
@@ -84,12 +70,7 @@ class EcontrolData:
             f"heat={self.shot_heat} v0={self.bullet_speed}"
         )
 
-
-# ============================================================
-# 3. Packet：组帧
-# ============================================================
 class Packet:
-    """协议帧（视觉端仅需 encode,预留）"""
     def __init__(self, cmd_id: int, payload: bytes = b""):
         self.cmd_id = cmd_id
         self.payload = bytes(payload)
@@ -99,12 +80,7 @@ class Packet:
         body = h + self.payload
         return body + bytes([crc8(body)])
 
-
-# ============================================================
-# 4. PacketParser：状态机解帧
-# ============================================================
 class PacketParser:
-    """6 状态机解帧，带帧头重同步 + CRC 校验"""
     def __init__(self):
         self._state = "HEAD0"
         self._len = 0
@@ -158,12 +134,7 @@ class PacketParser:
                 self.err_count += 1
             self._state = "HEAD0"
 
-
-# ============================================================
-# 5. SerialPort：串口封装（RAII + 上下文管理器）
-# ============================================================
 class SerialPort:
-    """串口读写封装，支持 with 语句"""
     def __init__(self, device: str, baudrate: int = 115200):
         self.device = device
         self.baudrate = baudrate
@@ -218,12 +189,7 @@ class SerialPort:
     def __exit__(self, *args):
         self.close()
 
-
-# ============================================================
-# 6. EcontrolReceiver：业务接收 + 处理 + 打印
-# ============================================================
 class EcontrolReceiver:
-    """电控数据接收器 —— 考核核心类"""
     def __init__(self, port: SerialPort,
                  on_data: Optional[Callable[[EcontrolData], None]] = None,
                  print_interval_ms: int = 500,
@@ -267,7 +233,6 @@ class EcontrolReceiver:
         return hit
 
     def tick(self) -> None:
-        """周期调用：超时检测 + 节流打印"""
         now = time.monotonic()
 
         alive = self.is_alive()
@@ -311,12 +276,7 @@ class EcontrolReceiver:
                 f"hb={self.rx_heartbeat_count}, "
                 f"crc_err={self.crc_err})")
 
-
-# ============================================================
-# 7. 视觉侧状态缓存（供检测循环读取）
-# ============================================================
 class VisionState:
-    """视觉侧缓存电控最新状态，检测循环可直接读取"""
     def __init__(self):
         self.gimbal_yaw = 0.0
         self.gimbal_pitch = 0.0
@@ -335,10 +295,6 @@ class VisionState:
         self.chassis_vx   = d.chassis_vx
         self.chassis_vy   = d.chassis_vy
 
-
-# ============================================================
-# 8. 主入口
-# ============================================================
 _running = True
 def _on_signal(signum, frame):
     global _running
@@ -359,7 +315,6 @@ def main():
     state = VisionState()
 
     def on_data(d: EcontrolData):
-        # ★ 视觉处理逻辑在这里
         state.update(d)
 
     receiver = EcontrolReceiver(port, on_data=on_data,
